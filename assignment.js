@@ -8,6 +8,26 @@ Issues to Fix:
 4. Typing too fast makes the app ignore some key presses
 5. Can't always exit cleanly - app sometimes hangs or doesn't close properly
 
+// FIXED: issue #1
+Fix: There was press count, which was preventing key presses between 4th and 7th press, so just commented it out
+
+// FIXED: issue #2
+Fix: I could not repro this one, maybe it got fixed with #1 or #4 ......
+Or as some terminals emits 'enter' and some 'return' i normalized it with a function.
+
+// FIXED: issue #5
+Fix: Created a seperate func for shutdown with cleanup, also disabled raw mode on shutdown
+
+// FIXED: issue #4
+Fix: line 73 had issue, any key pressed within 150ms is discarded. commented it out
+
+// FIXED: issue #3
+Fix: Keep previous menu selection when returning
+
+
+
+
+
 After implementing fixes, document each resolution with comments referencing the issue number.
 
 Resolve AT LEAST 2 issues
@@ -54,17 +74,16 @@ if (process.stdin.isTTY) process.stdin.setRawMode(true);
 process.stdin.on('keypress', (ch, key) => {
   if (!key) return;
 
-  pressCount++;
+  // pressCount++;
 
-  if (pressCount > 3 && pressCount < 7) return;
+  // if (pressCount > 3 && pressCount < 7) return;
 
   const now = Date.now();
-  if (now - lastPressTime < 150) return;
+  // if (now - lastPressTime < 150) return;
   lastPressTime = now;
 
   if (key.name === 'q' && !key.ctrl) {
-    engine.stop();
-    process.exit(0);
+    shutdown();
   }
 
   if (activeView === VIEWS.MAIN) {
@@ -74,14 +93,13 @@ process.stdin.on('keypress', (ch, key) => {
     } else if (key.name === 'down') {
       cursor.main = (cursor.main + 1) % 5;
       drawMain();
-    } else if (key.name === 'return') {
+    } else if (isEnter(key)) {
       if (cursor.main === 0) {
         activeView = VIEWS.STRATEGY;
         cursor.strategy = 0;
         drawStrategy();
       } else if (cursor.main === 1) {
-        engine.stop();
-        process.exit(0);
+        shutdown();
       } else if (cursor.main === 2) {
         console.clear();
         console.log('SETTINGS\n[ESC] back');
@@ -99,7 +117,7 @@ process.stdin.on('keypress', (ch, key) => {
   } else if (activeView === VIEWS.STRATEGY) {
     if (key.name === 'escape') {
       activeView = VIEWS.MAIN;
-      cursor.main = 0;
+      // cursor.main = 0;
       drawMain();
     } else if (key.name === 'up') {
       cursor.strategy = (cursor.strategy - 1 + 4) % 4;
@@ -107,7 +125,7 @@ process.stdin.on('keypress', (ch, key) => {
     } else if (key.name === 'down') {
       cursor.strategy = (cursor.strategy + 1) % 4;
       drawStrategy();
-    } else if (key.name === 'return') {
+    } else if (isEnter(key)) {
       cursor.asset = 0;
       activeView = VIEWS.ASSET;
       drawAsset();
@@ -122,7 +140,7 @@ process.stdin.on('keypress', (ch, key) => {
     } else if (key.name === 'down') {
       cursor.asset = (cursor.asset + 1) % 10;
       drawAsset();
-    } else if (key.name === 'return') {
+    } else if (isEnter(key)) {
       cursor.size = 0;
       activeView = VIEWS.SIZE;
       drawSize();
@@ -137,7 +155,7 @@ process.stdin.on('keypress', (ch, key) => {
     } else if (key.name === 'down') {
       cursor.size = (cursor.size + 1) % 10;
       drawSize();
-    } else if (key.name === 'return') {
+    } else if (isEnter(key)) {
       activeView = VIEWS.VERIFY;
       drawVerify();
     }
@@ -145,19 +163,18 @@ process.stdin.on('keypress', (ch, key) => {
     if (key.name === 'escape') {
       activeView = VIEWS.SIZE;
       drawSize();
-    } else if (key.name === 'return') {
+    } else if (isEnter(key)) {
       activeView = VIEWS.RUNNING;
       drawRunning();
     }
   } else if (activeView === VIEWS.RUNNING) {
     if (key.name === 'q') {
-      engine.stop();
-      process.exit(0);
+      shutdown();
     }
   } else if (activeView === VIEWS.SETTINGS || activeView === VIEWS.HELP || activeView === VIEWS.ABOUT) {
     if (key.name === 'escape') {
       activeView = VIEWS.MAIN;
-      cursor.main = 0;
+      // cursor.main = 0;
       drawMain();
     }
   }
@@ -217,6 +234,28 @@ function drawVerify() {
   console.log(chalk.gray('\n[Enter] start [ESC] edit'));
 }
 
+function shutdown(code = 0) {
+  try {
+    engine.stop();
+
+    if (process.stdin.isTTY) {
+      process.stdin.setRawMode(false);
+    }
+
+    process.stdin.removeAllListeners('keypress');
+    process.stdin.pause();
+  } finally {
+    process.exit(code);
+  }
+}
+
+function isEnter(key) {
+  return (
+    key &&
+    (key.name === 'return' || key.name === 'enter')
+  );
+}
+
 function drawRunning() {
   console.clear();
   console.log(chalk.green('BOT RUNNING'));
@@ -231,6 +270,5 @@ function drawRunning() {
 drawMain();
 
 process.on('SIGINT', () => {
-  engine.stop();
-  process.exit(0);
+  shutdown();
 });
